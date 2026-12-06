@@ -3,8 +3,19 @@ export type RunOutput = {
     stderr: string;
     exitCode: number;
 };
+export type SandboxResult =
+    | ({ ok: true } & RunOutput)
+    | { ok: false; error: string };
 
-export type RunProcess = (file: string, args: string[]) => Promise<RunOutput>;
+export type RunOptions = {
+    timeout: number;
+};
+
+export type RunProcess = (
+    file: string,
+    args: string[],
+    options: RunOptions,
+) => Promise<RunOutput>;
 
 export type SandboxOptions = {
     container: string;
@@ -12,19 +23,38 @@ export type SandboxOptions = {
     run: RunProcess;
 };
 
+const KILL_GRACE_MS = 5_000;
+const HOST_MARGIN_MS = 5_000;
+
 export async function runInSandbox(
     command: string,
     options: SandboxOptions,
-): Promise<RunOutput> {
-    return options.run("docker", [
-        "exec",
-        options.container,
-        "timeout",
-        "-k",
-        "5",
-        (options.timeoutMs / 1_000).toString(),
-        "bash",
-        "-c",
-        command,
-    ]);
+): Promise<SandboxResult> {
+    const output = await options.run(
+        "docker",
+        [
+            "exec",
+            options.container,
+            "timeout",
+            "-k",
+            (KILL_GRACE_MS / 1_000).toString(),
+            (options.timeoutMs / 1_000).toString(),
+            "bash",
+            "-c",
+            command,
+        ],
+        { timeout: options.timeoutMs + KILL_GRACE_MS + HOST_MARGIN_MS },
+    );
+
+    if (output.exitCode === 124) {
+        return {
+            ok: false,
+            error: "Command timed out",
+        };
+    }
+
+    return {
+        ...output,
+        ok: true,
+    };
 }
