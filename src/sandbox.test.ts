@@ -126,4 +126,19 @@ describe("runInSandbox", () => {
             error: expect.stringContaining("timed out"),
         });
     });
+
+    it("returns an error instead of throwing when docker can't be launched", async () => {
+        const launchFailure = Object.assign(new Error("spawn docker ENOENT"), {
+            code: "ENOENT",
+        });
+        const { run, calls } = fakeRun(launchFailure);
+
+        const result = await runInSandbox("ls", {
+            container: CONTAINER,
+            timeoutMs: 30_000,
+            run,
+        });
+
+        expect(result).toMatchObject({ ok: false, error: expect.any(String) });
+    });
 });

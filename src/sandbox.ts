@@ -30,31 +30,38 @@ export async function runInSandbox(
     command: string,
     options: SandboxOptions,
 ): Promise<SandboxResult> {
-    const output = await options.run(
-        "docker",
-        [
-            "exec",
-            options.container,
-            "timeout",
-            "-k",
-            (KILL_GRACE_MS / 1_000).toString(),
-            (options.timeoutMs / 1_000).toString(),
-            "bash",
-            "-c",
-            command,
-        ],
-        { timeout: options.timeoutMs + KILL_GRACE_MS + HOST_MARGIN_MS },
-    );
+    try {
+        const output = await options.run(
+            "docker",
+            [
+                "exec",
+                options.container,
+                "timeout",
+                "-k",
+                (KILL_GRACE_MS / 1_000).toString(),
+                (options.timeoutMs / 1_000).toString(),
+                "bash",
+                "-c",
+                command,
+            ],
+            { timeout: options.timeoutMs + KILL_GRACE_MS + HOST_MARGIN_MS },
+        );
+        if (output.exitCode === 124) {
+            return {
+                ok: false,
+                error: "Command timed out",
+            };
+        }
 
-    if (output.exitCode === 124) {
+        return {
+            ...output,
+            ok: true,
+        };
+    } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
         return {
             ok: false,
-            error: "Command timed out",
+            error: message,
         };
     }
-
-    return {
-        ...output,
-        ok: true,
-    };
 }
